@@ -14,10 +14,30 @@ export default function Home() {
 
   const [partido, setPartido] = useState<any>(null);
   const [tiempoRestante, setTiempoRestante] = useState("");
+  const [ranking, setRanking] = useState<any[]>([]); 
+useEffect(() => {
+  cargarPartido();
+  cargarRanking();
 
-  useEffect(() => {
-    cargarPartido();
-  }, []);
+  const canalRanking = supabase
+    .channel("ranking")
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "usuarios",
+      },
+      () => {
+        cargarRanking();
+      }
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(canalRanking);
+  };
+}, []);
 
   async function cargarPartido() {
   const { data } = await supabase
@@ -29,7 +49,24 @@ export default function Home() {
 
   setPartido(data);
 }
+async function cargarRanking() {
+  const { data, error } = await supabase
+    .from("usuarios")
+    .select("*");
+
+  console.log("DATA:", data);
+  console.log("ERROR:", error);
+
+  setRanking(data || []);
+}
 async function participar() {
+  const ahora = new Date().getTime();
+const cierre = new Date(partido.cierre).getTime();
+
+if (ahora >= cierre) {
+  alert("La participación para este partido ya finalizó.");
+  return;
+}
   if (!nombre || !telefono || !ticket) {
     alert("Completá todos los campos");
     return;
@@ -45,6 +82,33 @@ async function participar() {
     alert("Este ticket ya participó.");
     return;
   }
+const { data: usuario } = await supabase
+  .from("usuarios")
+  .select("*")
+  .eq("telefono", telefono)
+  .maybeSingle();
+
+if (!usuario) {
+
+  await supabase
+    .from("usuarios")
+    .insert({
+      nombre,
+      telefono,
+      puntos: 1,
+    });
+
+} else {
+
+  await supabase
+    .from("usuarios")
+    .update({
+      puntos: usuario.puntos + 1,
+      nombre,
+    })
+    .eq("telefono", telefono);
+
+}
 
   const { error } = await supabase
     .from("participantes")
@@ -236,7 +300,6 @@ return (
   <span className="text-5xl font-bold w-10 text-center">
     {local}
   </span>
-
   <button
     onClick={() => local < 9 && setLocal(local + 1)}
     className="text-yellow-400 text-4xl font-bold"
@@ -285,9 +348,40 @@ return (
       >
         PARTICIPAR
       </button>
+<div className="mt-10">
 
-    </div>
+  <h2 className="text-3xl font-bold text-yellow-400 text-center mb-4">
+    🏆 Top 10 Ranking
+  </h2>
 
-  </main>
-); 
+  <p className="text-center text-white mb-4">
+    Usuarios: {ranking.length}
+  </p>
+
+  <div className="bg-zinc-800 rounded-2xl overflow-hidden">
+
+    {ranking.map((u, i) => (
+
+      <div
+        key={u.id}
+        className="flex justify-between items-center px-4 py-3 border-b border-zinc-700"
+      >
+        <span>
+          #{i + 1} - {u.nombre}
+        </span>
+
+        <span className="text-yellow-400 font-bold">
+          {u.puntos} pts
+        </span>
+      </div>
+
+    ))}
+
+  </div>
+
+</div>
+
+</div>
+</main>
+);
 }

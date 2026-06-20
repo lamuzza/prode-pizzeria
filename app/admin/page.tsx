@@ -8,21 +8,49 @@ export default function Admin() {
   const [logueado, setLogueado] = useState(false);
 
   const [config, setConfig] = useState<any>(null);
+  const [participantes, setParticipantes] = useState<any[]>([]);
 
-  useEffect(() => {
-    cargarConfiguracion();
-  }, []);
+ useEffect(() => {
+  cargarConfiguracion();
+  cargarParticipantes();
 
-  async function cargarConfiguracion() {
-    const { data } = await supabase
-      .from("configuracion")
-      .select("*")
-      .eq("id", 1)
-      .single();
+  const canal = supabase
+    .channel("participantes-tiempo-real")
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "participantes",
+      },
+      () => {
+        cargarParticipantes();
+      }
+    )
+    .subscribe();
 
-    setConfig(data);
-  }
+  return () => {
+    supabase.removeChannel(canal);
+  };
+}, []);
 
+  async function cargarParticipantes() {
+  const { data } = await supabase
+    .from("participantes")
+    .select("*")
+    .order("id", { ascending: false });
+
+  setParticipantes(data || []);
+}
+async function cargarConfiguracion() {
+  const { data } = await supabase
+    .from("configuracion")
+    .select("*")
+    .eq("id", 1)
+    .single();
+
+  setConfig(data);
+}
   function ingresar() {
     if (password === config?.password_admin) {
       setLogueado(true);
@@ -196,14 +224,55 @@ export default function Admin() {
         />
 
         <button
-          onClick={guardarCambios}
-          className="w-full bg-yellow-400 text-white font-bold p-4 rounded-xl text-xl"
-        >
-          💾 Guardar Cambios
-        </button>
+  onClick={guardarCambios}
+  className="w-full bg-yellow-400 text-white font-bold p-4 rounded-xl text-xl"
+>
+  💾 Guardar Cambios
+</button>
 
-      </div>
+<div className="mt-10">
 
-    </main>
-  );
+  <h2 className="text-3xl font-bold text-yellow-400 mb-4">
+    📋 Participantes en tiempo real
+  </h2>
+
+  <div className="overflow-x-auto">
+
+    <table className="w-full bg-black rounded-xl">
+
+      <thead>
+        <tr className="bg-yellow-400 text-black">
+          <th className="p-3">Nombre</th>
+          <th className="p-3">Teléfono</th>
+          <th className="p-3">Ticket</th>
+          <th className="p-3">Pronóstico</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        {participantes.map((p) => (
+          <tr
+            key={p.id}
+            className="border-b border-zinc-800 text-center"
+          >
+            <td className="p-3">{p.nombre}</td>
+            <td className="p-3">{p.telefono}</td>
+            <td className="p-3">{p.ticket}</td>
+            <td className="p-3">
+              {p.equipo_local} - {p.equipo_visitante}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+
+    </table>
+
+  </div>
+
+</div>
+
+</div> {/* ESTE es el cierre del bg-zinc-900 */}
+
+</main>
+);
 }
